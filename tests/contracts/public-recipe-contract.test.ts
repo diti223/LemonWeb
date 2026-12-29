@@ -31,4 +31,30 @@ describe("public recipe contract", () => {
     expect(pageViewModel.optionalIngredientDisplayTexts).toEqual(optionalIngredientDisplayTexts);
     expect(pageViewModel).not.toHaveProperty("authorId");
   });
+
+  it("publishes only canonical related recipe title and URL fields", () => {
+    const storedRecipe = makeStoredPublishedRecipe({
+      relatedRecipes: [
+        {
+          title: "Published soup",
+          url: "https://recipes.lemonnutrition.eu/recipes/tomato-soup-aabbccdd",
+          id: "private-recipe-id",
+        },
+        {
+          title: "Untrusted host",
+          url: "https://example.com/recipes/private",
+        },
+      ] as any,
+    });
+
+    const publicDocument = toPublicRecipeDocument(storedRecipe);
+
+    expect(publicDocument.relatedRecipes).toEqual([
+      {
+        title: "Published soup",
+        url: "https://recipes.lemonnutrition.eu/recipes/tomato-soup-aabbccdd",
+      },
+    ]);
+    expect(JSON.stringify(publicDocument)).not.toContain("private-recipe-id");
+  });
 });

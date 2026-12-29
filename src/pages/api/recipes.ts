@@ -41,6 +41,11 @@ export function createPublishRecipeRoute(
       if (result.status === "forbidden") {
         return jsonResponse({ error: "Recipe belongs to a different author" }, 403);
       }
+      if (result.status === "invalid_related_recipe") {
+        return jsonResponse({
+          error: "Related recipes must be published and cannot reference the current recipe",
+        }, 400);
+      }
 
       return jsonResponse(
         {

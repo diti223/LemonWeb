@@ -1,4 +1,11 @@
-import type { PublishRecipeCommand, RecipeIngredient, RecipeNutrition } from "../domain/public-recipe.ts";
+import {
+  canonicalRelatedRecipeSlug,
+  MAX_RELATED_RECIPE_COUNT,
+  type PublishRecipeCommand,
+  type RecipeIngredient,
+  type RecipeNutrition,
+  type RelatedRecipeReference,
+} from "../domain/public-recipe.ts";
 import type { ExtractRecipeCommand } from "../domain/extracted-recipe.ts";
 
 const MAX_RECIPE_PAYLOAD_BYTES = 1_048_576;
@@ -48,6 +55,7 @@ export async function parsePublishRecipeRequest(request: Request): Promise<Publi
   const ingredients = requiredNonEmptyArray<RecipeIngredient>(body.ingredients, "ingredients");
   const optionalIngredients = optionalArray<RecipeIngredient>(body.optionalIngredients, "optionalIngredients") ?? [];
   const instructions = requiredArray<string>(body.instructions, "instructions");
+  const relatedRecipes = optionalRelatedRecipes(body.relatedRecipes);
 
   return {
     id,
@@ -62,7 +70,36 @@ export async function parsePublishRecipeRequest(request: Request): Promise<Publi
     notes: optionalArray<string>(body.notes, "notes"),
     nutrition: optionalObject<RecipeNutrition>(body.nutrition, "nutrition"),
     originalSourceUrl: optionalWebUrlString(body.originalSourceUrl, "originalSourceUrl"),
+    relatedRecipes,
   };
+}
+
+function optionalRelatedRecipes(value: unknown): RelatedRecipeReference[] | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!Array.isArray(value)) {
+    throw new HttpJsonError(400, "Missing or invalid field: relatedRecipes");
+  }
+  if (value.length > MAX_RELATED_RECIPE_COUNT) {
+    throw new HttpJsonError(400, "Too many related recipes");
+  }
+
+  return value.map((item) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      throw new HttpJsonError(400, "Missing or invalid field: relatedRecipes");
+    }
+
+    const reference = item as Record<string, unknown>;
+    const title = requiredString(reference.title, "relatedRecipes.title");
+    const url = requiredString(reference.url, "relatedRecipes.url");
+    if (canonicalRelatedRecipeSlug(url) === undefined) {
+      throw new HttpJsonError(400, "Missing or invalid field: relatedRecipes.url");
+    }
+
+    // Keep the publish contract public-only, even if a caller includes private identifiers.
+    return { title, url };
+  });
 }
 
 export async function parseExtractRecipeRequest(request: Request): Promise<ExtractRecipeCommand> {

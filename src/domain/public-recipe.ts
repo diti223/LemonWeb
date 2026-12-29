@@ -29,6 +29,13 @@ export interface RecipeNutrition {
   readonly carbohydrates: number;
 }
 
+export interface RelatedRecipeReference {
+  readonly title: string;
+  readonly url: string;
+}
+
+export const MAX_RELATED_RECIPE_COUNT = 10;
+
 interface PublishedRecipeFields {
   readonly version: "2.0";
   readonly id: string;
@@ -45,6 +52,7 @@ interface PublishedRecipeFields {
   readonly canonicalUrl: string;
   readonly originalSourceUrl?: string;
   readonly publishedAt: string;
+  readonly relatedRecipes?: readonly RelatedRecipeReference[];
 }
 
 export interface PublishRecipeCommand {
@@ -60,6 +68,7 @@ export interface PublishRecipeCommand {
   readonly notes?: readonly string[];
   readonly nutrition?: RecipeNutrition;
   readonly originalSourceUrl?: string;
+  readonly relatedRecipes?: readonly RelatedRecipeReference[];
 }
 
 export interface StoredPublishedRecipe extends PublishedRecipeFields {
@@ -78,6 +87,31 @@ export interface PublishRecipeMetadata {
   readonly slug: string;
   readonly canonicalUrl: string;
   readonly publishedAt: string;
+}
+
+export function canonicalRelatedRecipeSlug(url: string): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hostname !== "recipes.lemonnutrition.eu" ||
+    parsed.port !== "" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    parsed.toString() !== url
+  ) {
+    return undefined;
+  }
+
+  const match = /^\/recipes\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(parsed.pathname);
+  return match?.[1];
 }
 
 export function toStoredPublishedRecipe(
@@ -101,6 +135,7 @@ export function toStoredPublishedRecipe(
     canonicalUrl: metadata.canonicalUrl,
     originalSourceUrl: command.originalSourceUrl,
     publishedAt: metadata.publishedAt,
+    relatedRecipes: command.relatedRecipes,
   };
 }
 
@@ -121,7 +156,35 @@ export function toPublicRecipeDocument(recipe: StoredPublishedRecipe): PublicRec
     canonicalUrl: recipe.canonicalUrl,
     originalSourceUrl: recipe.originalSourceUrl,
     publishedAt: recipe.publishedAt,
+    relatedRecipes: publicRelatedRecipes(recipe.relatedRecipes),
   };
+}
+
+function publicRelatedRecipes(value: unknown): readonly RelatedRecipeReference[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const references = value.slice(0, MAX_RELATED_RECIPE_COUNT).flatMap((item): RelatedRecipeReference[] => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return [];
+    }
+
+    const reference = item as Record<string, unknown>;
+    if (
+      typeof reference.title !== "string" ||
+      reference.title.trim().length === 0 ||
+      typeof reference.url !== "string" ||
+      canonicalRelatedRecipeSlug(reference.url) === undefined
+    ) {
+      return [];
+    }
+
+    // Rebuild each object so private/internal fields cannot escape through a stored record.
+    return [{ title: reference.title, url: reference.url }];
+  });
+
+  return references.length > 0 ? references : undefined;
 }
 
 export function toRecipePageViewModel(

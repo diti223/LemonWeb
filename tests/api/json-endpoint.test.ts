@@ -27,4 +27,29 @@ describe("GET /recipes/[slug].json", () => {
     expect(body.optionalIngredients).toBeDefined();
     expect(body.slug).toBe(storedRecipe.slug);
   });
+
+  it("returns only public related recipe fields", async () => {
+    const storedRecipe = makeStoredPublishedRecipe({
+      relatedRecipes: [{
+        title: "Tomato Soup",
+        url: "https://recipes.lemonnutrition.eu/recipes/tomato-soup-aabbccdd",
+        privateId: "internal-reference-id",
+      } as any],
+    });
+    const handler = createPublishedRecipeJsonRoute(() => createLemonWebApplication({
+      repository: new InMemoryPublishedRecipeRepository([storedRecipe]),
+      clock: fixedClock,
+      publishingPolicy: fixedPublishingPolicy,
+      requestAuthenticator: { isAuthorized: () => true },
+    }));
+
+    const response = await handler({ params: { slug: storedRecipe.slug } } as any);
+    const body = await response.json();
+
+    expect(body.relatedRecipes).toEqual([{
+      title: "Tomato Soup",
+      url: "https://recipes.lemonnutrition.eu/recipes/tomato-soup-aabbccdd",
+    }]);
+    expect(JSON.stringify(body)).not.toContain("internal-reference-id");
+  });
 });

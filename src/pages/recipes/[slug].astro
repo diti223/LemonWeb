@@ -71,5 +71,23 @@ const allIngredientTexts = [
 
   {recipe.nutrition && <NutritionSummary nutrition={recipe.nutrition} servings={recipe.servings} />}
 
+  {recipe.relatedRecipes && recipe.relatedRecipes.length > 0 && (
+    <section class="mb-8 rounded-2xl bg-[var(--lemon-surface)] p-6" aria-labelledby="related-recipes-heading">
+      <h2 id="related-recipes-heading" class="mb-4 text-xl font-semibold text-white">Related recipes</h2>
+      <ul class="space-y-2">
+        {recipe.relatedRecipes.map((relatedRecipe) => (
+          <li>
+            <a
+              href={relatedRecipe.url}
+              class="text-[var(--lemon-accent)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              {relatedRecipe.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
   <OpenInLemonCTA canonicalUrl={canonicalUrl} />
 </RecipeLayout>

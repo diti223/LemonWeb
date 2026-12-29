@@ -84,4 +84,96 @@ describe("PublishRecipeUseCase", () => {
 
     expect(result.existingRecipe.authorId).toBe("abc123xyz789");
   });
+
+  it("publishes related links only when each target is already public", async () => {
+    const relatedRecipe = makeStoredPublishedRecipe({
+      id: "b4e9c3d2-1234-5678-9abc-def012345678",
+      title: "Tomato Soup",
+    });
+    const repository = new InMemoryPublishedRecipeRepository([relatedRecipe]);
+    const useCase = createPublishRecipeUseCase({
+      repository,
+      clock: fixedClock,
+      publishingPolicy: fixedPublishingPolicy,
+    });
+
+    const result = await useCase.execute(makePublishRecipeCommand({
+      relatedRecipes: [{
+        title: "Caller supplied title",
+        url: relatedRecipe.canonicalUrl,
+      }],
+    }));
+
+    expect(result.status).toBe("published");
+    if (result.status !== "published") {
+      return;
+    }
+    expect(result.recipe.relatedRecipes).toEqual([
+      { title: relatedRecipe.title, url: relatedRecipe.canonicalUrl },
+    ]);
+  });
+
+  it("omits an unpublished target without blocking the main recipe", async () => {
+    const repository = new InMemoryPublishedRecipeRepository();
+    const useCase = createPublishRecipeUseCase({
+      repository,
+      clock: fixedClock,
+      publishingPolicy: fixedPublishingPolicy,
+    });
+
+    const result = await useCase.execute(makePublishRecipeCommand({
+      relatedRecipes: [{
+        title: "Private recipe",
+        url: "https://recipes.lemonnutrition.eu/recipes/not-published-aabbccdd",
+      }],
+    }));
+
+    expect(result.status).toBe("published");
+    if (result.status !== "published") {
+      return;
+    }
+    expect(result.recipe.relatedRecipes).toEqual([]);
+    await expect(repository.listAll()).resolves.toHaveLength(1);
+  });
+
+  it("rejects a self-reference", async () => {
+    const existingRecipe = makeStoredPublishedRecipe();
+    const repository = new InMemoryPublishedRecipeRepository([existingRecipe]);
+    const useCase = createPublishRecipeUseCase({
+      repository,
+      clock: fixedClock,
+      publishingPolicy: fixedPublishingPolicy,
+    });
+
+    const result = await useCase.execute(makePublishRecipeCommand({
+      relatedRecipes: [{ title: existingRecipe.title, url: existingRecipe.canonicalUrl }],
+    }));
+
+    expect(result).toEqual({ status: "invalid_related_recipe" });
+    await expect(repository.listAll()).resolves.toEqual([existingRecipe]);
+  });
+
+  it("preserves existing related links when an older client omits the optional field", async () => {
+    const relatedRecipe = makeStoredPublishedRecipe({
+      id: "b4e9c3d2-1234-5678-9abc-def012345678",
+      title: "Tomato Soup",
+    });
+    const existingRecipe = makeStoredPublishedRecipe({
+      relatedRecipes: [{ title: relatedRecipe.title, url: relatedRecipe.canonicalUrl }],
+    });
+    const repository = new InMemoryPublishedRecipeRepository([existingRecipe, relatedRecipe]);
+    const useCase = createPublishRecipeUseCase({
+      repository,
+      clock: fixedClock,
+      publishingPolicy: fixedPublishingPolicy,
+    });
+
+    const result = await useCase.execute(makePublishRecipeCommand());
+
+    expect(result.status).toBe("published");
+    if (result.status !== "published") {
+      return;
+    }
+    expect(result.recipe.relatedRecipes).toEqual(existingRecipe.relatedRecipes);
+  });
 });
