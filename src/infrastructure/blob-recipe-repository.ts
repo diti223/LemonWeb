@@ -16,7 +16,7 @@ interface ReadRecipeIndex {
 
 export class BlobRecipeRepository implements PublishedRecipeRepository {
   private async readIndex(): Promise<ReadRecipeIndex> {
-    const result = await get(INDEX_KEY, { access: "public", useCache: false });
+    const result = await get(INDEX_KEY, { access: "public" });
     if (result === null) {
       return { index: {} };
     }
@@ -59,7 +59,7 @@ export class BlobRecipeRepository implements PublishedRecipeRepository {
   }
 
   async getById(id: string): Promise<StoredPublishedRecipe | undefined> {
-    const result = await get(recipeKey(id), { access: "public", useCache: false });
+    const result = await get(recipeKey(id), { access: "public" });
     if (result === null) {
       return undefined;
     }
